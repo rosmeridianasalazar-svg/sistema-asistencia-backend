@@ -3,22 +3,6 @@ from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 #validar que solo contengan numeros 
 from django.core.validators import RegexValidator
 
-# class Usuarios(models.Model):
-#     id_usuario = models.AutoField(primary_key=True)
-#     id_rol = models.ForeignKey('roles.Roles', models.DO_NOTHING, db_column='id_rol')
-#     dni = models.CharField(unique=True, max_length=8)
-#     nombre = models.CharField(max_length=50)
-#     apellido_paterno = models.CharField(max_length=50)
-#     apellido_materno = models.CharField(max_length=50, blank=True, null=True)
-#     telefono = models.CharField(max_length=20, blank=True, null=True)
-#     correo = models.CharField(unique=True, max_length=100)
-#     password = models.CharField(max_length=128)
-#     fecha_nacimiento = models.DateField(blank=True, null=True)
-#     estado = models.BooleanField()
-
-#     class Meta:
-#         managed = False
-#         db_table = 'usuarios'
 
 class UsuarioManager(BaseUserManager):
 
@@ -71,7 +55,8 @@ class Usuarios(AbstractBaseUser):
     REQUIRED_FIELDS = [
         'dni',
         'nombre',
-        'apellido_paterno'
+        'apellido_paterno',
+        'id_rol',
     ]
 
     # relacionamos el estado existente con Django
@@ -120,19 +105,3 @@ class Usuarios(AbstractBaseUser):
     class Meta:
         managed = False
         db_table = 'usuarios'
-
-
-
-class Huellas(models.Model):
-    id_huella = models.AutoField(primary_key=True)
-    usuarios_id_usuario = models.ForeignKey(Usuarios, models.DO_NOTHING, db_column='usuarios_id_usuario',related_name='huellas')
-    huella_id_sensor = models.SmallIntegerField(unique=True)
-    mano = models.CharField(max_length=10)
-    dedo = models.CharField(max_length=15)
-    estado_huella = models.BooleanField()
-    fecha_registro = models.DateTimeField()
-
-    class Meta:
-        managed = False
-        db_table = 'huellas'
-        unique_together = (('usuarios_id_usuario', 'mano', 'dedo'),)

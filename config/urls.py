@@ -27,4 +27,6 @@ urlpatterns = [
     path('api/autenticacion/',include('apps.autenticacion.api.urls')),
 
     path('api/notificaciones/', include('apps.notificaciones.api.urls')),
+    
+     path('api/huellas/', include('apps.huellas.api.urls')),
 ]

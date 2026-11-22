@@ -1,39 +1,49 @@
 from django.db import models
+from django.utils import timezone
+from django.core.validators import MinValueValidator, MaxValueValidator
+
 
 class Asistencias(models.Model):
+
+    TIPOS_EVENTO = [
+        ('ENTRADA', 'Entrada'),
+        ('SALIDA', 'Salida'),
+    ]
+
     id_asistencia = models.BigAutoField(primary_key=True)
+
     fecha_hora_evento = models.DateTimeField()
-    fecha_hora_recepcion = models.DateTimeField()
-    tipo_evento = models.CharField(max_length=10)
-    confianza = models.SmallIntegerField()
+
+    fecha_hora_recepcion = models.DateTimeField(
+        default=timezone.now
+    )
+
+    tipo_evento = models.CharField(
+        max_length=10,
+        choices=TIPOS_EVENTO
+    )
+
+    confianza = models.SmallIntegerField(
+        validators=[
+            MinValueValidator(1),
+            MaxValueValidator(100)
+        ]
+    )
+
     estado_asistencia = models.CharField(max_length=20)
-    huellas_id_huella = models.ForeignKey('usuarios.Huellas', models.DB_CASCADE, db_column='huellas_id_huella')
+
+    huellas_id_huella = models.ForeignKey(
+        'huellas.Huellas',
+        models.DO_NOTHING,
+        db_column='huellas_id_huella',
+        related_name='asistencias'
+    )
 
     class Meta:
         managed = False
         db_table = 'asistencias'
+        verbose_name = 'Asistencia'
+        verbose_name_plural = 'Asistencias'
 
-class Sustentaciones(models.Model):
-    id_sustentacion = models.AutoField(primary_key=True)
-    fecha_sustentacion = models.DateField()
-    titulo = models.CharField(max_length=150)
-    descripcion = models.CharField(max_length=500)
-    estado_sustentacion = models.CharField(max_length=20)
-    usuarios_id_usuario = models.ForeignKey('usuarios.Usuarios', models.DB_CASCADE, db_column='usuarios_id_usuario')
-    asistencias_id_asistencia = models.ForeignKey(Asistencias, models.DB_SET_NULL, db_column='asistencias_id_asistencia', blank=True, null=True)
-
-    class Meta:
-        managed = False
-        db_table = 'sustentaciones'
-
-class Notificaciones(models.Model):
-    id_notificacion = models.AutoField(primary_key=True)
-    tipo = models.CharField(max_length=40)
-    mensaje = models.CharField(max_length=255)
-    estado_notificacion = models.CharField(max_length=1)
-    usuarios_id_usuario = models.ForeignKey('usuarios.Usuarios', models.DB_CASCADE, db_column='usuarios_id_usuario')
-
-    class Meta:
-        managed = False
-        db_table = 'notificaciones'
-
+    def __str__(self):
+        return f"{self.tipo_evento} - {self.fecha_hora_evento}"

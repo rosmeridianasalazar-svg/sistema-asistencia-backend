@@ -27,7 +27,7 @@ load_dotenv(BASE_DIR / ".env")
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "django-insecure-k#cqrdt-z6-j2ziy5g#8_=&q5cg&p6=lgx!6duk$30s0ruq(hf")
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = str(os.getenv("DJANGO_DEBUG", "True")).lower() == "true"
 
@@ -54,11 +54,27 @@ INSTALLED_APPS = [
     'apps.horarios.apps.HorariosConfig',
     'apps.asistencias.apps.AsistenciasConfig',
     'apps.notificaciones.services.apps.NotificacionesConfig',
+    'apps.huellas.apps.HuellasConfig',
+    'apps.respaldos.apps.RespaldosConfig',
+    'apps.dispositivo.apps.DispositivoConfig', #APi rest y conexion posterior con angular o vue
     #APi rest y conexion posterior con angular o vue
 ]
 
 # modelo personalizado de usuario
 AUTH_USER_MODEL = 'usuarios.Usuarios'
+
+#esp32
+ESP32_BASE_URL = os.getenv('ESP32_BASE_URL','')
+
+MQTT_DEVICE_ID = os.getenv('MQTT_DEVICE_ID')
+MQTT_HOST = os.getenv('MQTT_HOST')
+MQTT_PORT = int(os.getenv('MQTT_PORT', 8883))
+MQTT_USERNAME = os.getenv('MQTT_USERNAME')
+MQTT_PASSWORD = os.getenv('MQTT_PASSWORD')
+MQTT_CA_CERT = BASE_DIR / os.getenv(
+    'MQTT_CA_CERT',
+    'certificados/emqxsl-ca.crt'
+)
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
@@ -142,7 +158,7 @@ PASSWORD_HASHERS = [
 # Internationalization
 # https://docs.djangoproject.com/en/6.1/topics/i18n/
 
-LANGUAGE_CODE = 'en'
+LANGUAGE_CODE = 'es-pe'
 
 TIME_ZONE = 'America/Lima'
 
