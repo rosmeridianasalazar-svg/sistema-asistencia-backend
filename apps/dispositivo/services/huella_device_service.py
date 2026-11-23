@@ -29,10 +29,22 @@ def _ejecutar_orden(tipo_orden, id_sensor):
             )
         }
 
-    except (ConnectionError, TimeoutError, RuntimeError) as error:
+    except TimeoutError:
         return {
             "exito": False,
-            "mensaje": str(error)
+            "mensaje": "El dispositivo no respondió dentro del tiempo permitido."
+        }
+
+    except ConnectionError:
+        return {
+            "exito": False,
+            "mensaje": "No se pudo establecer comunicación con el dispositivo."
+        }
+
+    except RuntimeError:
+        return {
+            "exito": False,
+            "mensaje": "El dispositivo no está disponible para procesar la operación."
         }
 
 

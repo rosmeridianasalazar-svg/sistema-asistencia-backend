@@ -31,7 +31,7 @@ SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = str(os.getenv("DJANGO_DEBUG", "True")).lower() == "true"
 
-ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
+ALLOWED_HOSTS = ["localhost", "127.0.0.1", "10.201.239.33"]
 
 
 # Application definition
@@ -65,7 +65,8 @@ AUTH_USER_MODEL = 'usuarios.Usuarios'
 
 #esp32
 ESP32_BASE_URL = os.getenv('ESP32_BASE_URL','')
-
+#token de seguridad para el esp32
+DISPOSITIVO_API_TOKEN = os.getenv('DISPOSITIVO_API_TOKEN', '')
 MQTT_DEVICE_ID = os.getenv('MQTT_DEVICE_ID')
 MQTT_HOST = os.getenv('MQTT_HOST')
 MQTT_PORT = int(os.getenv('MQTT_PORT', 8883))

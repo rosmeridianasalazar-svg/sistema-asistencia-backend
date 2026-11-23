@@ -15,7 +15,7 @@ class Horario(models.Model):
         
 class AsignacionHorario(models.Model):
     id_asignacion = models.AutoField(primary_key=True)
-    usuarios_id_usuario = models.ForeignKey('usuarios.Usuarios', models.DB_CASCADE, db_column='usuarios_id_usuario')
+    usuarios_id_usuario = models.ForeignKey('usuarios.Usuarios', models.DO_NOTHING, db_column='usuarios_id_usuario')
     horario_id_horario = models.ForeignKey(Horario, models.DO_NOTHING, db_column='horario_id_horario')
     fecha_inicio = models.DateField()
     fecha_fin = models.DateField(blank=True, null=True)
@@ -27,7 +27,7 @@ class AsignacionHorario(models.Model):
 
 class AsignacionDias(models.Model):
     id_dias = models.AutoField(primary_key=True)
-    asignacion_horario_id_asignacion = models.ForeignKey(AsignacionHorario, models.DB_CASCADE, db_column='asignacion_horario_id_asignacion')
+    asignacion_horario_id_asignacion = models.ForeignKey(AsignacionHorario, models.DO_NOTHING, db_column='asignacion_horario_id_asignacion')
     dia_semana = models.SmallIntegerField()
 
     class Meta:

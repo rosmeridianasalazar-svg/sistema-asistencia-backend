@@ -1,11 +1,30 @@
+from django.db.models import Count, Q
+
 from apps.huellas.models import Huellas
+from apps.usuarios.models import Usuarios
+
+
+def obtener_usuarios_con_huellas():
+    return (
+        Usuarios.objects
+        .filter(estado=True)
+        .select_related('id_rol')
+        .annotate(
+            total_huellas=Count(
+                'huellas',
+                filter=Q(huellas__estado_huella=True)
+            )
+        )
+        .order_by('apellido_paterno', 'nombre')
+    )
 
 
 def obtener_huellas_usuario(usuario):
     return (
         Huellas.objects
         .filter(usuarios_id_usuario=usuario)
-        .order_by('-fecha_registro')
+        .select_related('usuarios_id_usuario')
+        .order_by('-fecha_registro', '-id_huella')
     )
 
 
@@ -17,7 +36,9 @@ def obtener_huellas_activas(usuario=None):
     )
 
     if usuario is not None:
-        queryset = queryset.filter(usuarios_id_usuario=usuario)
+        queryset = queryset.filter(
+            usuarios_id_usuario=usuario
+        )
 
     return queryset.order_by('-fecha_registro')
 

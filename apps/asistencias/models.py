@@ -10,6 +10,14 @@ class Asistencias(models.Model):
         ('SALIDA', 'Salida'),
     ]
 
+    ESTADOS_ASISTENCIA = [
+        ('REGISTRADA', 'Registrada'),
+        ('PUNTUAL', 'Puntual'),
+        ('TARDANZA', 'Tardanza'),
+        ('JUSTIFICADO', 'Justificado'),
+        ('FALTA', 'Falta'),
+    ]
+
     id_asistencia = models.BigAutoField(primary_key=True)
 
     fecha_hora_evento = models.DateTimeField()
@@ -30,7 +38,10 @@ class Asistencias(models.Model):
         ]
     )
 
-    estado_asistencia = models.CharField(max_length=20)
+    estado_asistencia = models.CharField(
+        max_length=20,
+        choices=ESTADOS_ASISTENCIA
+    )
 
     huellas_id_huella = models.ForeignKey(
         'huellas.Huellas',
@@ -46,4 +57,4 @@ class Asistencias(models.Model):
         verbose_name_plural = 'Asistencias'
 
     def __str__(self):
-        return f"{self.tipo_evento} - {self.fecha_hora_evento}"
+        return f'{self.tipo_evento} - {self.fecha_hora_evento}'
