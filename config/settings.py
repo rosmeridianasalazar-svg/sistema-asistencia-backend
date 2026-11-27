@@ -31,11 +31,10 @@ SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = str(os.getenv("DJANGO_DEBUG", "True")).lower() == "true"
 
-ALLOWED_HOSTS = ["localhost", "127.0.0.1", "10.201.239.33"]
+ALLOWED_HOSTS = ["localhost", "127.0.0.1", "10.201.239.33", "192.168.18.21"]
 
 
 # Application definition
-
 INSTALLED_APPS = [
     'django.contrib.admin',
     'django.contrib.auth',
@@ -195,6 +194,7 @@ FRONTEND_URL = 'http://localhost:5173'
 
 CORS_ALLOWED_ORIGINS = [
     "http://localhost:5173",
+    "http://192.168.18.21:5173",
 ]
 
 REST_FRAMEWORK = {
