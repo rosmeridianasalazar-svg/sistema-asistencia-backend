@@ -154,8 +154,6 @@ class DestinatariosListAPIView(APIView):
             {
                 'id_usuario': u.id_usuario,
                 'nombre_completo': u.get_full_name(),
-                'dni': getattr(u, 'dni', '') or '',
-                'correo': u.correo,
             }
             for u in usuarios
         ]
