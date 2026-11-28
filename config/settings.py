@@ -205,10 +205,14 @@ FRONTEND_URL = 'http://localhost:5173'
 # CORS_ALLOWED_ORIGINS = [
 #     "http://localhost:5173",
 # ]
+
+FRONTEND_URL = 'https://vercel.app'
 CORS_ALLOWED_ORIGINS = [
     "http://localhost:5173",
     "http://10.253.22.33:5173",   
     "http://192.168.18.22:5173",
+    "https://vercel.app",
+
 ]
 
 REST_FRAMEWORK = {
