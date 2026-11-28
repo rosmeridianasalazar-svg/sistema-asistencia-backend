@@ -13,7 +13,7 @@ from apps.asistencias.selectors.asistencia_selectors import (
 )
 
 ANTICIPACION_ENTRADA_MIN = 20
-TIEMPO_MINIMO_SALIDA_HORAS = 9
+TIEMPO_MINIMO_SALIDA_HORAS = 2
 PLAZO_ENTRADA_HORAS = 2
 
 
@@ -339,6 +339,73 @@ def crear_jornada_manual(
         return entrada, salida
 
 
+# def actualizar_jornada_manual(
+#     usuario,
+#     fecha,
+#     fecha_hora_entrada,
+#     estado_entrada,
+#     fecha_hora_salida,
+#     estado_salida,
+# ):
+#     fecha_validada = _validar_datos_jornada(
+#         fecha_hora_entrada,
+#         fecha_hora_salida,
+#     )
+
+#     if fecha_validada != fecha:
+#         raise ValidationError(
+#             'Las fechas modificadas deben conservar el día de la jornada.'
+#         )
+
+#     with transaction.atomic():
+#         _bloquear_jornada(usuario.id_usuario, fecha)
+
+#         entrada, salida = _obtener_eventos_jornada(usuario, fecha)
+
+#         if entrada is None and salida is None:
+#             raise ValidationError(
+#                 'No existen registros para modificar en esta jornada.'
+#             )
+
+#         huella = (
+#             entrada.huellas_id_huella if entrada
+#             else salida.huellas_id_huella
+#         )
+
+#         if entrada is None:
+#             entrada = Asistencias.objects.create(
+#                 fecha_hora_evento=fecha_hora_entrada,
+#                 tipo_evento='ENTRADA',
+#                 confianza=1,
+#                 estado_asistencia=estado_entrada,
+#                 huellas_id_huella=huella,
+#             )
+#         else:
+#             entrada.fecha_hora_evento = fecha_hora_entrada
+#             entrada.estado_asistencia = estado_entrada
+#             entrada.save(update_fields=[
+#                 'fecha_hora_evento',
+#                 'estado_asistencia',
+#             ])
+
+#         if salida is None:
+#             salida = Asistencias.objects.create(
+#                 fecha_hora_evento=fecha_hora_salida,
+#                 tipo_evento='SALIDA',
+#                 confianza=1,
+#                 estado_asistencia=estado_salida,
+#                 huellas_id_huella=huella,
+#             )
+#         else:
+#             salida.fecha_hora_evento = fecha_hora_salida
+#             salida.estado_asistencia = estado_salida
+#             salida.save(update_fields=[
+#                 'fecha_hora_evento',
+#                 'estado_asistencia',
+#             ])
+
+#         return entrada, salida
+
 def actualizar_jornada_manual(
     usuario,
     fecha,
@@ -347,18 +414,23 @@ def actualizar_jornada_manual(
     fecha_hora_salida,
     estado_salida,
 ):
-    fecha_validada = _validar_datos_jornada(
+    nueva_fecha = _validar_datos_jornada(
         fecha_hora_entrada,
         fecha_hora_salida,
     )
 
-    if fecha_validada != fecha:
-        raise ValidationError(
-            'Las fechas modificadas deben conservar el día de la jornada.'
-        )
-
     with transaction.atomic():
-        _bloquear_jornada(usuario.id_usuario, fecha)
+        # Bloqueamos en orden ascendente para evitar deadlocks en PostgreSQL
+        fechas_a_bloquear = sorted({fecha, nueva_fecha})
+        for f in fechas_a_bloquear:
+            _bloquear_jornada(usuario.id_usuario, f)
+
+        # Si se cambió el día, verificamos que la fecha destino esté libre
+        if nueva_fecha != fecha:
+            if obtener_asistencias_jornada(usuario, nueva_fecha).exists():
+                raise ValidationError(
+                    'El trabajador ya tiene registros de asistencia en la nueva fecha seleccionada.'
+                )
 
         entrada, salida = _obtener_eventos_jornada(usuario, fecha)
 

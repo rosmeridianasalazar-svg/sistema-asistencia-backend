@@ -106,15 +106,10 @@ class MarcacionDispositivoAPIView(APIView):
     permission_classes = []
 
     def post(self, request):
-        # serializer = MarcacionSerializer(data=request.data)
-        # serializer.is_valid(raise_exception=True)
-        # datos = serializer.validated_data
-        datos_entrada = request.data.copy()
-        datos_entrada['confianza'] = 80
-
-        serializer = MarcacionSerializer(data=datos_entrada)
+        serializer = MarcacionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         datos = serializer.validated_data
+
         if datos['dispositivo_id'] != settings.MQTT_DEVICE_ID:
             return Response(
                 {'mensaje': 'Dispositivo no reconocido.'},

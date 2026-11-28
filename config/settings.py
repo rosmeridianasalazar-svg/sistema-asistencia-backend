@@ -31,10 +31,8 @@ SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = str(os.getenv("DJANGO_DEBUG", "True")).lower() == "true"
 
-ALLOWED_HOSTS = ["localhost", "127.0.0.1", "10.201.239.33"]
+ALLOWED_HOSTS = ["localhost", "127.0.0.1", "10.253.22.33"]
 
-
-# Application definition
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -58,7 +56,12 @@ INSTALLED_APPS = [
     'apps.respaldos.apps.RespaldosConfig',
     'apps.dispositivo.apps.DispositivoConfig', #APi rest y conexion posterior con angular o vue
     #APi rest y conexion posterior con angular o vue
+    'apps.sustentaciones.apps.SustentacionesConfig'
 ]
+#respaldo usuario 
+RESPALDO_ADMIN_PROTEGIDO_ID = int(
+    os.getenv('RESPALDO_ADMIN_PROTEGIDO_ID', '1')
+)
 
 # modelo personalizado de usuario
 AUTH_USER_MODEL = 'usuarios.Usuarios'
@@ -125,9 +128,10 @@ DATABASES = {
             'sslmode': "require",
         },
         # reutilizar conexiones durante 60 segundos
-        'CONN_MAX_AGE': 60,
+        'CONN_MAX_AGE': 0,
         # comprobar que la conexión siga funcionando
-        'CONN_HEALTH_CHECKS': True,
+        #'CONN_HEALTH_CHECKS': True,
+        'DISABLE_SERVER_SIDE_CURSORS': True,
     }
 }
 
@@ -193,8 +197,12 @@ DEFAULT_FROM_EMAIL = f"Sistema Nexos Tiendas<{os.getenv('EMAIL_HOST_USER')}>"
 FRONTEND_URL = 'http://localhost:5173'
 #------
 
+# CORS_ALLOWED_ORIGINS = [
+#     "http://localhost:5173",
+# ]
 CORS_ALLOWED_ORIGINS = [
     "http://localhost:5173",
+    "http://10.23.122.33:5173",   
 ]
 
 REST_FRAMEWORK = {

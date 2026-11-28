@@ -14,7 +14,6 @@ ESTADOS_ASISTENCIA = [
 
 class MarcacionSerializer(serializers.Serializer):
     huella_id_sensor = serializers.IntegerField(min_value=1, max_value=127)
-    confianza = serializers.IntegerField(min_value=1, max_value=100)
     fecha_hora = serializers.DateTimeField()
     dispositivo_id = serializers.CharField(max_length=50)
 
