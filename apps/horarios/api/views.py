@@ -51,6 +51,12 @@ class HorarioDetailAPIView(APIView):
         if not horario:
             return Response({'detail': 'Horario no encontrado.'}, status=status.HTTP_404_NOT_FOUND)
 
+        if AsignacionHorario.objects.filter(horario_id_horario=horario, estado_asignacion=True).exists():
+            return Response(
+                {'detail': 'No puedes editar este turno porque ya tiene colaboradores asignados.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         serializer = HorarioSerializer(horario, data=request.data, partial=True)
         if serializer.is_valid():
             serializer.save()
