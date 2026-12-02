@@ -1,133 +1,236 @@
 from django.conf import settings
 from django.core import signing
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import HttpResponse
-from django.utils import timezone
 
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from rest_framework import status
 from rest_framework.permissions import IsAuthenticated, IsAdminUser
+from rest_framework import status
 
 from apps.usuarios.models import Usuarios
+
 from apps.respaldos.api.serializers import ConfirmarEliminacionSerializer
+
 from apps.respaldos.services.respaldo_service import (
     obtener_datos_respaldo,
     generar_hash_respaldo
 )
+
 from apps.respaldos.services.pdf_service import generar_pdf
 from apps.respaldos.services.excel_service import generar_excel
 from apps.respaldos.services.eliminacion_service import eliminar_usuario_completo
+
+from apps.dispositivo.services.huella_device_service import (
+    eliminar_huella_en_dispositivo
+)
 
 
 TOKEN_SALT = 'respaldos.eliminacion'
 TOKEN_MAX_AGE = 15 * 60
 
+ADMIN_PROTEGIDO_ID = getattr(
+    settings,
+    'RESPALDO_ADMIN_PROTEGIDO_ID',
+    1
+)
+
 
 class DescargarRespaldoAPIView(APIView):
-
     permission_classes = [IsAuthenticated, IsAdminUser]
 
     def get(self, request, id_usuario, formato):
 
-        if formato not in ('pdf', 'excel'):
+        if id_usuario == ADMIN_PROTEGIDO_ID:
             return Response(
-                {'detail': 'Formato no válido. Utiliza pdf o excel.'},
+                {'detail': 'No se puede generar un respaldo para el administrador principal.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        if formato not in ['pdf', 'excel']:
+            return Response(
+                {'detail': 'Formato de respaldo no válido.'},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        try:
-            usuario = Usuarios.objects.get(id_usuario=id_usuario)
-        except Usuarios.DoesNotExist:
+        usuario = Usuarios.objects.filter(
+            id_usuario=id_usuario
+        ).first()
+
+        if not usuario:
             return Response(
                 {'detail': 'El usuario no existe.'},
                 status=status.HTTP_404_NOT_FOUND
+            )
+
+        hash_inicial = generar_hash_respaldo(id_usuario)
+
+        if not hash_inicial:
+            return Response(
+                {'detail': 'No se pudo generar el respaldo del usuario.'},
+                status=status.HTTP_400_BAD_REQUEST
             )
 
         datos = obtener_datos_respaldo(id_usuario)
 
         if formato == 'pdf':
             archivo = generar_pdf(datos)
+            nombre_archivo = f'respaldo_usuario_{id_usuario}.pdf'
             content_type = 'application/pdf'
-            extension = 'pdf'
+
         else:
             archivo = generar_excel(datos)
+            nombre_archivo = f'respaldo_usuario_{id_usuario}.xlsx'
             content_type = (
                 'application/vnd.openxmlformats-officedocument.'
                 'spreadsheetml.sheet'
             )
-            extension = 'xlsx'
+
+        hash_final = generar_hash_respaldo(id_usuario)
+
+        if hash_inicial != hash_final:
+            return Response(
+                {
+                    'detail': (
+                        'Los datos del usuario cambiaron durante la '
+                        'generación del respaldo. Intenta nuevamente.'
+                    )
+                },
+                status=status.HTTP_409_CONFLICT
+            )
 
         token = signing.dumps(
             {
                 'id_usuario': id_usuario,
-                'hash': generar_hash_respaldo(id_usuario)
+                'hash': hash_final
             },
             salt=TOKEN_SALT
         )
 
         response = HttpResponse(
-            archivo.getvalue(),
+            archivo,
             content_type=content_type
         )
 
         response['Content-Disposition'] = (
-            f'attachment; filename="respaldo_usuario_{id_usuario}.{extension}"'
+            f'attachment; filename="{nombre_archivo}"'
         )
 
         response['X-Respaldo-Token'] = token
+        response['Cache-Control'] = 'no-store'
 
         return response
-    
-class EliminarUsuarioConRespaldoAPIView(APIView):
 
+
+class EliminarUsuarioConRespaldoAPIView(APIView):
     permission_classes = [IsAuthenticated, IsAdminUser]
 
     def delete(self, request, id_usuario):
-        serializer = ConfirmarEliminacionSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
 
-        token = serializer.validated_data.get('token')
+        # Proteger al administrador principal.
+        if id_usuario == ADMIN_PROTEGIDO_ID:
+            return Response(
+                {
+                    'detail': 'No se puede eliminar al administrador principal.',
+                    'eliminacion_completa': False
+                },
+                status=status.HTTP_403_FORBIDDEN
+            )
 
+        # Validar el token recibido desde Vue.
+        serializer = ConfirmarEliminacionSerializer(
+            data=request.data
+        )
+
+        if not serializer.is_valid():
+            return Response(
+                serializer.errors,
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        token = serializer.validated_data['token_respaldo']
+
+        # Verificar la firma y vigencia del token.
         try:
-            payload = signing.loads(
+            datos_token = signing.loads(
                 token,
                 salt=TOKEN_SALT,
                 max_age=TOKEN_MAX_AGE
             )
+
         except signing.SignatureExpired:
             return Response(
-                {'detail': 'El token de respaldo ha expirado. Descarga el respaldo nuevamente.'},
+                {
+                    'detail': (
+                        'El respaldo ha expirado. '
+                        'Descarga uno nuevo antes de eliminar.'
+                    ),
+                    'eliminacion_completa': False
+                },
                 status=status.HTTP_400_BAD_REQUEST
             )
+
         except signing.BadSignature:
             return Response(
-                {'detail': 'Token de respaldo inválido.'},
+                {
+                    'detail': 'El token del respaldo no es válido.',
+                    'eliminacion_completa': False
+                },
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        if payload.get('id_usuario') != id_usuario:
+        # Verificar que el token corresponda al usuario solicitado.
+        if datos_token.get('id_usuario') != id_usuario:
             return Response(
-                {'detail': 'El token no corresponde al usuario indicado.'},
+                {
+                    'detail': 'El respaldo no corresponde al usuario seleccionado.',
+                    'eliminacion_completa': False
+                },
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        if payload.get('hash') != generar_hash_respaldo(id_usuario):
-            return Response(
-                {'detail': 'Los datos del usuario cambiaron después de generar el respaldo.'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
+        hash_esperado = datos_token.get('hash')
 
+        # Eliminar las huellas del sensor y después los registros de la BD.
         try:
-            usuario = Usuarios.objects.get(id_usuario=id_usuario)
-        except Usuarios.DoesNotExist:
+            resultado = eliminar_usuario_completo(
+                id_usuario,
+                hash_esperado,
+                eliminar_en_sensor=eliminar_huella_en_dispositivo
+            )
+
+        except DjangoValidationError as error:
             return Response(
-                {'detail': 'El usuario no existe.'},
+                {
+                    'detail': error.messages[0],
+                    'eliminacion_completa': False
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if resultado is False:
+            return Response(
+                {'detail': 'El usuario ya no existe.'},
                 status=status.HTTP_404_NOT_FOUND
             )
 
-        eliminar_usuario_completo(id_usuario)
+        if resultado is None:
+            return Response(
+                {
+                    'detail': (
+                        'Los datos cambiaron después de descargar el respaldo. '
+                        'Descarga uno nuevo.'
+                    ),
+                    'eliminacion_completa': False
+                },
+                status=status.HTTP_409_CONFLICT
+            )
 
         return Response(
-            {'detail': 'Usuario eliminado correctamente tras verificar el respaldo.'},
+            {
+                'detail': 'Usuario y huellas eliminados correctamente.',
+                'id_usuario': id_usuario,
+                'eliminacion_completa': True
+            },
             status=status.HTTP_200_OK
         )

@@ -35,4 +35,6 @@ urlpatterns = [
      path('api/asistencias/',include('apps.asistencias.api.urls')),
      
      path('api/respaldos/', include('apps.respaldos.api.urls')),
+     
+     path('api/constancias/', include('apps.constancias.api.urls')),
 ]

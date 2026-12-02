@@ -36,7 +36,15 @@ CSRF_TRUSTED_ORIGINS = [
     "https://onrender.com",
 ]
 
+#respaldo usuario 
+RESPALDO_ADMIN_PROTEGIDO_ID = int(
+    os.getenv('RESPALDO_ADMIN_PROTEGIDO_ID', '1')
+)
 
+CORS_EXPOSE_HEADERS = [
+    'X-Respaldo-Token',
+    'Content-Disposition'
+]
 
 # Application definition
 INSTALLED_APPS = [
@@ -61,12 +69,9 @@ INSTALLED_APPS = [
     'apps.respaldos.apps.RespaldosConfig',
     'apps.dispositivo.apps.DispositivoConfig', #APi rest y conexion posterior con angular o vue
     #APi rest y conexion posterior con angular o vue
+    'apps.constancias.apps.ConstanciasConfig',
     'apps.sustentaciones.apps.SustentacionesConfig'
 ]
-#respaldo usuario 
-RESPALDO_ADMIN_PROTEGIDO_ID = int(
-    os.getenv('RESPALDO_ADMIN_PROTEGIDO_ID', '1')
-)
 
 # modelo personalizado de usuario
 AUTH_USER_MODEL = 'usuarios.Usuarios'
@@ -213,7 +218,6 @@ CORS_ALLOWED_ORIGINS = [
     "http://10.253.22.33:5173",   
     "http://192.168.18.22:5173",
     "https://sistema-asistencia-frontend-ruby.vercel.app",
-
 ]
 
 # Permite automáticamente cualquier enlace de vista previa generado por Vercel

@@ -1,5 +1,7 @@
 from django.conf import settings
 from django.db import transaction
+from django.core.exceptions import ValidationError as DjangoValidationError
+
 from rest_framework.exceptions import PermissionDenied
 
 from apps.usuarios.models import Usuarios
@@ -9,69 +11,131 @@ from apps.horarios.models import AsignacionHorario, AsignacionDias
 from apps.sustentaciones.models import Sustentaciones
 from apps.notificaciones.services.models import Notificaciones
 
-from apps.respaldos.services.respaldo_service import generar_hash_respaldo
+from apps.huellas.services.huella_services import (
+    bloquear_dispositivo,
+    validar_respuesta_sensor,
+)
+
+from apps.respaldos.services.respaldo_service import (
+    generar_hash_respaldo
+)
 
 
-@transaction.atomic
-def eliminar_usuario_completo(id_usuario, hash_esperado):
-
-    protegido_id = settings.RESPALDO_ADMIN_PROTEGIDO_ID
+def eliminar_usuario_completo(
+    id_usuario,
+    hash_esperado,
+    eliminar_en_sensor
+):
+    protegido_id = getattr(
+        settings,
+        'RESPALDO_ADMIN_PROTEGIDO_ID',
+        1
+    )
 
     if id_usuario == protegido_id:
         raise PermissionDenied(
             'No se puede eliminar al administrador principal.'
         )
 
-    usuario = Usuarios.objects.select_for_update().filter(
+    usuario = Usuarios.objects.filter(
         id_usuario=id_usuario
     ).first()
 
     if not usuario:
         return False
 
+    # Comprobar integridad del respaldo.
     hash_actual = generar_hash_respaldo(id_usuario)
 
-    if hash_actual != hash_esperado:
+    if not hash_actual or hash_actual != hash_esperado:
         return None
 
-    # Sustentaciones y notificaciones.
-    Sustentaciones.objects.filter(
-        usuarios_id_usuario_id=id_usuario
-    ).delete()
+    # Bloquear el dispositivo durante toda la operación.
+    with bloquear_dispositivo():
 
-    Notificaciones.objects.filter(
-        usuarios_id_usuario_id=id_usuario
-    ).delete()
+        huellas = list(
+            Huellas.objects.filter(
+                usuarios_id_usuario_id=id_usuario,
+                estado_huella=True
+            ).order_by('id_huella')
+        )
 
-    # Días y asignaciones de horarios.
-    asignaciones = AsignacionHorario.objects.filter(
-        usuarios_id_usuario_id=id_usuario
-    )
+        # Eliminar y verificar cada huella en el sensor.
+        for huella in huellas:
 
-    ids_asignaciones = list(
-        asignaciones.values_list('id_asignacion', flat=True)
-    )
+            try:
+                resultado = eliminar_en_sensor(
+                    huella.huella_id_sensor
+                )
 
-    AsignacionDias.objects.filter(
-        asignacion_horario_id_asignacion_id__in=ids_asignaciones
-    ).delete()
+                validar_respuesta_sensor(
+                    resultado,
+                    huella.huella_id_sensor,
+                    'eliminación'
+                )
 
-    asignaciones.delete()
+            except Exception as error:
+                raise DjangoValidationError(
+                    f'No se pudo eliminar la huella '
+                    f'{huella.id_huella} (sensor '
+                    f'{huella.huella_id_sensor}). '
+                    f'No se eliminaron los registros del usuario. '
+                    f'Detalle: {error}'
+                ) from error
 
-    # Asistencias vinculadas a las huellas del usuario.
-    Huellas.objects.filter(
-        usuarios_id_usuario_id=id_usuario
-    ).values_list('id_huella', flat=True)
+        # Eliminar registros únicamente después de confirmar
+        # todas las eliminaciones físicas.
+        with transaction.atomic():
 
-    Asistencias.objects.filter(
-        huellas_id_huella__usuarios_id_usuario_id=id_usuario
-    ).delete()
+            usuario = Usuarios.objects.select_for_update().filter(
+                id_usuario=id_usuario
+            ).first()
 
-    # Huellas y usuario.
-    Huellas.objects.filter(
-        usuarios_id_usuario_id=id_usuario
-    ).delete()
+            if not usuario:
+                return False
 
-    usuario.delete()
+            # Comprobar nuevamente que los datos no cambiaron.
+            hash_actual = generar_hash_respaldo(id_usuario)
+
+            if not hash_actual or hash_actual != hash_esperado:
+                raise DjangoValidationError(
+                    'Los datos cambiaron durante la eliminación. '
+                    'Se conservaron los registros del usuario.'
+                )
+
+            Sustentaciones.objects.filter(
+                usuarios_id_usuario_id=id_usuario
+            ).delete()
+
+            Notificaciones.objects.filter(
+                usuarios_id_usuario_id=id_usuario
+            ).delete()
+
+            asignaciones = AsignacionHorario.objects.filter(
+                usuarios_id_usuario_id=id_usuario
+            )
+
+            ids = list(
+                asignaciones.values_list(
+                    'id_asignacion',
+                    flat=True
+                )
+            )
+
+            AsignacionDias.objects.filter(
+                asignacion_horario_id_asignacion_id__in=ids
+            ).delete()
+
+            asignaciones.delete()
+
+            Asistencias.objects.filter(
+                huellas_id_huella__usuarios_id_usuario_id=id_usuario
+            ).delete()
+
+            Huellas.objects.filter(
+                usuarios_id_usuario_id=id_usuario
+            ).delete()
+
+            usuario.delete()
 
     return True
