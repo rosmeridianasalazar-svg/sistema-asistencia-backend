@@ -3,6 +3,8 @@ from apps.horarios.models import Horario, AsignacionHorario, AsignacionDias
 
 
 class HorarioSerializer(serializers.ModelSerializer):
+    tiene_asignaciones = serializers.SerializerMethodField()
+
     class Meta:
         model = Horario
         fields = [
@@ -12,7 +14,14 @@ class HorarioSerializer(serializers.ModelSerializer):
             'hora_salida',
             'tolerancia_min',
             'estado_horario',
+            'tiene_asignaciones',
         ]
+
+    def get_tiene_asignaciones(self, obj):
+        return AsignacionHorario.objects.filter(
+            horario_id_horario=obj,
+            estado_asignacion=True,
+        ).exists()
 
 
 class AsignacionHorarioSerializer(serializers.ModelSerializer):
