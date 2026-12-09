@@ -30,11 +30,13 @@ urlpatterns = [
 
     path('api/notificaciones/', include('apps.notificaciones.api.urls')),
     
-     path('api/huellas/', include('apps.huellas.api.urls')),
+    path('api/huellas/', include('apps.huellas.api.urls')),
      
-     path('api/asistencias/',include('apps.asistencias.api.urls')),
+    path('api/asistencias/',include('apps.asistencias.api.urls')),
      
-     path('api/respaldos/', include('apps.respaldos.api.urls')),
+    path('api/sustentaciones/', include('apps.sustentaciones.api.urls')),
      
-     path('api/constancias/', include('apps.constancias.api.urls')),
+    path('api/respaldos/', include('apps.respaldos.api.urls')),
+     
+    path('api/constancias/', include('apps.constancias.api.urls')),
 ]

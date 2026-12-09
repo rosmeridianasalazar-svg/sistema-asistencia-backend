@@ -31,7 +31,7 @@ SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = str(os.getenv("DJANGO_DEBUG", "True")).lower() == "true"
 
-ALLOWED_HOSTS = ["localhost", "127.0.0.1", "10.253.22.33", "192.168.18.21",".onrender.com"]
+ALLOWED_HOSTS = ["localhost", "127.0.0.1",".onrender.com"]
 CSRF_TRUSTED_ORIGINS = [
     "https://onrender.com",
 ]
@@ -212,11 +212,8 @@ FRONTEND_URL = 'http://localhost:5173'
 # ]
 
 # También actualiza FRONTEND_URL y CSRF_TRUSTED_ORIGINS con tu dominio principal
-FRONTEND_URL = "https://sistema-asistencia-frontend-ruby.vercel.app"
 CORS_ALLOWED_ORIGINS = [
     "http://localhost:5173",
-    "http://10.253.22.33:5173",   
-    "http://192.168.18.21:5173",
     "https://sistema-asistencia-frontend-ruby.vercel.app",
 ]
 
@@ -224,11 +221,6 @@ CORS_ALLOWED_ORIGINS = [
 CORS_ALLOWED_ORIGIN_REGEXES = [
     r"^https://sistema-asistencia-frontend.*\.vercel\.app$",
 ] 
-
-CSRF_TRUSTED_ORIGINS = [
-    "https://backend-tm6h.onrender.com",
-    "https://sistema-asistencia-frontend-ruby.vercel.app",
-]
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
