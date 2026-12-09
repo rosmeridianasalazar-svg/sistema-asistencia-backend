@@ -212,12 +212,21 @@ FRONTEND_URL = 'http://localhost:5173'
 # ]
 
 # También actualiza FRONTEND_URL y CSRF_TRUSTED_ORIGINS con tu dominio principal
+FRONTEND_URL = os.getenv(
+    "FRONTEND_URL",
+    "https://sistema-asistencia-frontend-ruby.vercel.app"
+)
+
 CORS_ALLOWED_ORIGINS = [
     "http://localhost:5173",
     "https://sistema-asistencia-frontend-ruby.vercel.app",
 ]
 
-# Permite automáticamente cualquier enlace de vista previa generado por Vercel
+CSRF_TRUSTED_ORIGINS = [
+    "https://backend-tm6h.onrender.com",
+    "https://sistema-asistencia-frontend-ruby.vercel.app",
+]
+
 CORS_ALLOWED_ORIGIN_REGEXES = [
     r"^https://sistema-asistencia-frontend.*\.vercel\.app$",
 ] 
