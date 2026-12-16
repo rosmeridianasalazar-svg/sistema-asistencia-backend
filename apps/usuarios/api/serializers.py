@@ -7,7 +7,9 @@ from django.core.validators import EmailValidator
 from apps.usuarios.models import Usuarios
 from apps.roles.models import Roles
 from apps.usuarios.services.usuario_services import registrar_usuario
-
+from apps.asistencias.models import (
+    Asistencias,
+) 
 
 class ValidacionUnicaConjuntaMixin:
     CAMPOS_UNICOS = ('dni', 'telefono', 'correo')
@@ -211,6 +213,7 @@ class UsuarioUpdateSerializer(UsuarioValidacionesMixin, ValidacionUnicaConjuntaM
 
 class UsuarioSerializer(serializers.ModelSerializer):
     rol_nombre = serializers.CharField(source='id_rol.nombre', read_only=True)
+    tiene_asistencias = serializers.SerializerMethodField()
 
     class Meta:
         model = Usuarios
@@ -226,5 +229,11 @@ class UsuarioSerializer(serializers.ModelSerializer):
             'correo',
             'fecha_nacimiento',
             'estado',
+            'tiene_asistencias',
         ]
         read_only_fields = fields
+
+    def get_tiene_asistencias(self, obj):
+        return Asistencias.objects.filter(
+            huellas_id_huella__usuarios_id_usuario_id=obj.id_usuario
+        ).exists()

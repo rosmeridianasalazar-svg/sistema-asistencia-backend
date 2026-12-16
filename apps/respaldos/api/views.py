@@ -24,6 +24,7 @@ from apps.respaldos.services.eliminacion_service import eliminar_usuario_complet
 from apps.dispositivo.services.huella_device_service import (
     eliminar_huella_en_dispositivo
 )
+from apps.asistencias.models import Asistencias
 
 
 TOKEN_SALT = 'respaldos.eliminacion'
@@ -122,115 +123,240 @@ class DescargarRespaldoAPIView(APIView):
         return response
 
 
+# class EliminarUsuarioConRespaldoAPIView(APIView):
+#     permission_classes = [IsAuthenticated, IsAdminUser]
+
+#     def delete(self, request, id_usuario):
+
+#         # Proteger al administrador principal.
+#         if id_usuario == ADMIN_PROTEGIDO_ID:
+#             return Response(
+#                 {
+#                     'detail': 'No se puede eliminar al administrador principal.',
+#                     'eliminacion_completa': False
+#                 },
+#                 status=status.HTTP_403_FORBIDDEN
+#             )
+
+#         # Validar el token recibido desde Vue.
+#         serializer = ConfirmarEliminacionSerializer(
+#             data=request.data
+#         )
+
+#         if not serializer.is_valid():
+#             return Response(
+#                 serializer.errors,
+#                 status=status.HTTP_400_BAD_REQUEST
+#             )
+
+#         token = serializer.validated_data['token_respaldo']
+
+#         # Verificar la firma y vigencia del token.
+#         try:
+#             datos_token = signing.loads(
+#                 token,
+#                 salt=TOKEN_SALT,
+#                 max_age=TOKEN_MAX_AGE
+#             )
+
+#         except signing.SignatureExpired:
+#             return Response(
+#                 {
+#                     'detail': (
+#                         'El respaldo ha expirado. '
+#                         'Descarga uno nuevo antes de eliminar.'
+#                     ),
+#                     'eliminacion_completa': False
+#                 },
+#                 status=status.HTTP_400_BAD_REQUEST
+#             )
+
+#         except signing.BadSignature:
+#             return Response(
+#                 {
+#                     'detail': 'El token del respaldo no es válido.',
+#                     'eliminacion_completa': False
+#                 },
+#                 status=status.HTTP_400_BAD_REQUEST
+#             )
+
+#         # Verificar que el token corresponda al usuario solicitado.
+#         if datos_token.get('id_usuario') != id_usuario:
+#             return Response(
+#                 {
+#                     'detail': 'El respaldo no corresponde al usuario seleccionado.',
+#                     'eliminacion_completa': False
+#                 },
+#                 status=status.HTTP_400_BAD_REQUEST
+#             )
+
+#         hash_esperado = datos_token.get('hash')
+
+#         # Eliminar las huellas del sensor y después los registros de la BD.
+#         try:
+#             resultado = eliminar_usuario_completo(
+#                 id_usuario,
+#                 hash_esperado,
+#                 eliminar_en_sensor=eliminar_huella_en_dispositivo
+#             )
+
+#         except DjangoValidationError as error:
+#             return Response(
+#                 {
+#                     'detail': error.messages[0],
+#                     'eliminacion_completa': False
+#                 },
+#                 status=status.HTTP_400_BAD_REQUEST
+#             )
+
+#         if resultado is False:
+#             return Response(
+#                 {'detail': 'El usuario ya no existe.'},
+#                 status=status.HTTP_404_NOT_FOUND
+#             )
+
+#         if resultado is None:
+#             return Response(
+#                 {
+#                     'detail': (
+#                         'Los datos cambiaron después de descargar el respaldo. '
+#                         'Descarga uno nuevo.'
+#                     ),
+#                     'eliminacion_completa': False
+#                 },
+#                 status=status.HTTP_409_CONFLICT
+#             )
+
+#         return Response(
+#             {
+#                 'detail': 'Usuario y huellas eliminados correctamente.',
+#                 'id_usuario': id_usuario,
+#                 'eliminacion_completa': True
+#             },
+#             status=status.HTTP_200_OK
+#         )
+
 class EliminarUsuarioConRespaldoAPIView(APIView):
     permission_classes = [IsAuthenticated, IsAdminUser]
 
     def delete(self, request, id_usuario):
-
-        # Proteger al administrador principal.
         if id_usuario == ADMIN_PROTEGIDO_ID:
             return Response(
                 {
                     'detail': 'No se puede eliminar al administrador principal.',
-                    'eliminacion_completa': False
+                    'eliminacion_completa': False,
                 },
-                status=status.HTTP_403_FORBIDDEN
+                status=status.HTTP_403_FORBIDDEN,
             )
 
-        # Validar el token recibido desde Vue.
-        serializer = ConfirmarEliminacionSerializer(
-            data=request.data
-        )
-
-        if not serializer.is_valid():
+        usuario = Usuarios.objects.filter(id_usuario=id_usuario).first()
+        if not usuario:
             return Response(
-                serializer.errors,
-                status=status.HTTP_400_BAD_REQUEST
+                {'detail': 'El usuario ya no existe.'},
+                status=status.HTTP_404_NOT_FOUND,
             )
 
-        token = serializer.validated_data['token_respaldo']
+        # Verificar si el usuario tiene al menos una asistencia registrada
+        tiene_asistencias = Asistencias.objects.filter(
+            huellas_id_huella__usuarios_id_usuario_id=id_usuario
+        ).exists()
 
-        # Verificar la firma y vigencia del token.
-        try:
-            datos_token = signing.loads(
-                token,
-                salt=TOKEN_SALT,
-                max_age=TOKEN_MAX_AGE
-            )
+        hash_esperado = None
 
-        except signing.SignatureExpired:
-            return Response(
-                {
-                    'detail': (
-                        'El respaldo ha expirado. '
-                        'Descarga uno nuevo antes de eliminar.'
-                    ),
-                    'eliminacion_completa': False
-                },
-                status=status.HTTP_400_BAD_REQUEST
-            )
+        if tiene_asistencias:
+            serializer = ConfirmarEliminacionSerializer(data=request.data)
+            if not serializer.is_valid():
+                return Response(
+                    serializer.errors, status=status.HTTP_400_BAD_REQUEST
+                )
 
-        except signing.BadSignature:
-            return Response(
-                {
-                    'detail': 'El token del respaldo no es válido.',
-                    'eliminacion_completa': False
-                },
-                status=status.HTTP_400_BAD_REQUEST
-            )
+            token = serializer.validated_data.get('token_respaldo')
+            if not token:
+                return Response(
+                    {
+                        'detail': (
+                            'Este usuario tiene asistencias registradas. '
+                            'Debes descargar un respaldo antes de eliminarlo.'
+                        ),
+                        'eliminacion_completa': False,
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
 
-        # Verificar que el token corresponda al usuario solicitado.
-        if datos_token.get('id_usuario') != id_usuario:
-            return Response(
-                {
-                    'detail': 'El respaldo no corresponde al usuario seleccionado.',
-                    'eliminacion_completa': False
-                },
-                status=status.HTTP_400_BAD_REQUEST
-            )
+            try:
+                datos_token = signing.loads(
+                    token, salt=TOKEN_SALT, max_age=TOKEN_MAX_AGE
+                )
+            except signing.SignatureExpired:
+                return Response(
+                    {
+                        'detail': (
+                            'El respaldo ha expirado. Descarga uno nuevo'
+                            ' antes de eliminar.'
+                        ),
+                        'eliminacion_completa': False,
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            except signing.BadSignature:
+                return Response(
+                    {
+                        'detail': 'El token del respaldo no es válido.',
+                        'eliminacion_completa': False,
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
 
-        hash_esperado = datos_token.get('hash')
+            if datos_token.get('id_usuario') != id_usuario:
+                return Response(
+                    {
+                        'detail': (
+                            'El respaldo no corresponde al usuario'
+                            ' seleccionado.'
+                        ),
+                        'eliminacion_completa': False,
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
 
-        # Eliminar las huellas del sensor y después los registros de la BD.
+            hash_esperado = datos_token.get('hash')
+
+        # Eliminar huellas del sensor y luego todos los registros de la BD
         try:
             resultado = eliminar_usuario_completo(
                 id_usuario,
                 hash_esperado,
-                eliminar_en_sensor=eliminar_huella_en_dispositivo
+                eliminar_en_sensor=eliminar_huella_en_dispositivo,
             )
-
         except DjangoValidationError as error:
             return Response(
-                {
-                    'detail': error.messages[0],
-                    'eliminacion_completa': False
-                },
-                status=status.HTTP_400_BAD_REQUEST
+                {'detail': error.messages[0], 'eliminacion_completa': False},
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
         if resultado is False:
             return Response(
                 {'detail': 'El usuario ya no existe.'},
-                status=status.HTTP_404_NOT_FOUND
+                status=status.HTTP_404_NOT_FOUND,
             )
 
         if resultado is None:
             return Response(
                 {
                     'detail': (
-                        'Los datos cambiaron después de descargar el respaldo. '
-                        'Descarga uno nuevo.'
+                        'Los datos cambiaron después de descargar el'
+                        ' respaldo. Descarga uno nuevo.'
                     ),
-                    'eliminacion_completa': False
+                    'eliminacion_completa': False,
                 },
-                status=status.HTTP_409_CONFLICT
+                status=status.HTTP_409_CONFLICT,
             )
 
         return Response(
             {
-                'detail': 'Usuario y huellas eliminados correctamente.',
+                'detail': 'Usuario y registros eliminados correctamente.',
                 'id_usuario': id_usuario,
-                'eliminacion_completa': True
+                'eliminacion_completa': True,
             },
-            status=status.HTTP_200_OK
+            status=status.HTTP_200_OK,
         )
