@@ -180,14 +180,25 @@ def eliminar_usuario_completo(
                     resultado, huella.huella_id_sensor, 'eliminación'
                 )
 
+            # except Exception as error:
+            #     raise DjangoValidationError(
+            #         f'No se pudo eliminar la huella '
+            #         f'{huella.id_huella} (sensor '
+            #         f'{huella.huella_id_sensor}). '
+            #         f'No se eliminaron los registros del usuario. '
+            #         f'Detalle: {error}'
+            #     ) from error
+                
             except Exception as error:
+                # Extrae el texto limpio sin corchetes ni comillas si viene de un ValidationError
+                detalle = error.messages[0] if hasattr(error, 'messages') and error.messages else str(error)
+
                 raise DjangoValidationError(
-                    f'No se pudo eliminar la huella '
-                    f'{huella.id_huella} (sensor '
-                    f'{huella.huella_id_sensor}). '
-                    f'No se eliminaron los registros del usuario. '
-                    f'Detalle: {error}'
+                    f'No se pudo eliminar la huella #{huella.id_huella} del sensor (ID {huella.huella_id_sensor}): '
+                    f'{detalle.lower()} Por seguridad, no se borró ningún dato del usuario. '
+                    f'Verifica la conexión del dispositivo e inténtalo de nuevo.'
                 ) from error
+
 
         # Eliminar registros únicamente después de confirmar
         # todas las eliminaciones físicas.

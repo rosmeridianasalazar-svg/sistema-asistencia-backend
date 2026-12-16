@@ -1,5 +1,5 @@
 from datetime import date
-
+import os
 from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 
@@ -26,6 +26,7 @@ from apps.asistencias.selectors.asistencia_selectors import (
     obtener_jornadas,
     calcular_horas_trabajadas,
     obtener_resumenes_horas,
+    procesar_cierre_jornadas,
 )
 from apps.asistencias.services.asistencia_services import (
     registrar_marcacion,
@@ -361,3 +362,31 @@ class AsistenciaDetailAPIView(RetrieveAPIView):
             return obtener_asistencias()
 
         return obtener_asistencias(usuario=usuario)
+    
+    
+class ProcesarJornadasCronAPIView(APIView):
+    authentication_classes = []
+    permission_classes = []
+
+    def get(self, request):
+        return self._ejecutar(request)
+
+    def post(self, request):
+        return self._ejecutar(request)
+
+    def _ejecutar(self, request):
+        token_recibido = request.headers.get(
+            'X-Cron-Token'
+        ) or request.query_params.get('token')
+        token_esperado = os.environ.get(
+            'CRON_API_TOKEN', getattr(settings, 'DISPOSITIVO_API_TOKEN', '')
+        )
+
+        if not token_esperado or token_recibido != token_esperado:
+            return Response(
+                {'detail': 'No autorizado.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        resultado = procesar_cierre_jornadas()
+        return Response({'status': 'ok', **resultado}, status=status.HTTP_200_OK)

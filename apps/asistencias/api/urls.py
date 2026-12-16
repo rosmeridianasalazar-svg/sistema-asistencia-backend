@@ -8,6 +8,8 @@ from apps.asistencias.api.views import (
     AsistenciaUsuariosAPIView,
     JornadaCrearAPIView,
     JornadaDetalleAPIView,
+    ProcesarJornadasCronAPIView,
+
 )
 
 urlpatterns = [
@@ -46,4 +48,9 @@ urlpatterns = [
         AsistenciaDetailAPIView.as_view(),
         name='asistencia-detalle',
     ),
+    path(
+    'procesar-automaticas/',
+    ProcesarJornadasCronAPIView.as_view(),
+    name='procesar-automaticas',
+),
 ]

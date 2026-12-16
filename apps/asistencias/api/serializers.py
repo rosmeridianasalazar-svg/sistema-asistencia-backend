@@ -132,12 +132,13 @@ class JornadaBaseSerializer(serializers.Serializer):
                 'fecha_hora_salida': 'La salida debe ser posterior a la entrada.'
             })
 
-        if salida - entrada < timedelta(hours=2):
+        if salida - entrada < timedelta(hours=1):
             raise serializers.ValidationError({
                 'fecha_hora_salida': (
-                    'La jornada debe tener una duración mínima de dos horas.'
+                    'La jornada debe tener una duración mínima de una hora.'
                 )
             })
+
 
         return attrs
 
