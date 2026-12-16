@@ -1,6 +1,5 @@
 from rest_framework import serializers
 from django.contrib.auth.password_validation import validate_password
-#validaciones
 from django.db.models import Q
 from rest_framework.validators import UniqueValidator
 from django.core.validators import EmailValidator
@@ -9,7 +8,6 @@ from apps.usuarios.models import Usuarios
 from apps.roles.models import Roles
 from apps.usuarios.services.usuario_services import registrar_usuario
 
-#validador de unicidad conjunta para los campos dni, telefono y correo
 
 class ValidacionUnicaConjuntaMixin:
     CAMPOS_UNICOS = ('dni', 'telefono', 'correo')
@@ -41,7 +39,6 @@ class ValidacionUnicaConjuntaMixin:
 
         coincidencias = Usuarios.objects.filter(filtros)
 
-        # Excluimos al usuario actual en actualizaciones (PATCH/PUT)
         if self.instance:
             coincidencias = coincidencias.exclude(pk=self.instance.pk)
 
@@ -56,7 +53,7 @@ class ValidacionUnicaConjuntaMixin:
 
         return errores
 
-#validaciones usuario unitario
+
 class UsuarioValidacionesMixin:
     DOMINIOS_PERMITIDOS = ('gmail.com', 'hotmail.com', 'outlook.com')
 
@@ -122,13 +119,11 @@ class UsuarioValidacionesMixin:
         attrs = super().validate(attrs)
         errores = {}
 
-        #validaciones de formato (normalizan attrs antes de consultar la BD)
         self._validar_dni(attrs, errores)
         self._validar_telefono(attrs, errores)
         self._validar_correo(attrs, errores)
         self._validar_password(attrs, errores)
 
-        #validación de duplicados en BD (usa los attrs ya limpios y en minúsculas)
         if hasattr(self, 'validar_unicidad_conjunta'):
             errores_duplicados = self.validar_unicidad_conjunta(attrs)
             for campo, mensajes in errores_duplicados.items():
@@ -138,6 +133,7 @@ class UsuarioValidacionesMixin:
             raise serializers.ValidationError(errores)
 
         return attrs
+
 
 class UsuarioCreateSerializer(UsuarioValidacionesMixin, ValidacionUnicaConjuntaMixin, serializers.ModelSerializer):
     correo = serializers.CharField(max_length=100)
@@ -165,6 +161,7 @@ class UsuarioCreateSerializer(UsuarioValidacionesMixin, ValidacionUnicaConjuntaM
             'fecha_nacimiento',
         ]
         read_only_fields = ['id_usuario']
+
     def create(self, validated_data):
         return registrar_usuario(validated_data)
 
@@ -197,15 +194,13 @@ class UsuarioUpdateSerializer(UsuarioValidacionesMixin, ValidacionUnicaConjuntaM
             'estado',
         ]
         read_only_fields = ['id_usuario']
-        
+
     def update(self, instance, validated_data):
         password = validated_data.pop('password', None)
 
-        #actualizar los demás campos del usuario
         for campo, valor in validated_data.items():
             setattr(instance, campo, valor)
 
-        #cambiar la contraseña unicamente si se proporcionó una
         if password:
             instance.set_password(password)
 
@@ -213,13 +208,16 @@ class UsuarioUpdateSerializer(UsuarioValidacionesMixin, ValidacionUnicaConjuntaM
 
         return instance
 
+
 class UsuarioSerializer(serializers.ModelSerializer):
+    rol_nombre = serializers.CharField(source='id_rol.nombre', read_only=True)
 
     class Meta:
         model = Usuarios
         fields = [
             'id_usuario',
             'id_rol',
+            'rol_nombre',
             'dni',
             'nombre',
             'apellido_paterno',
