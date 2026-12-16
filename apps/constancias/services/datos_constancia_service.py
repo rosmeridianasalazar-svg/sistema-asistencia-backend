@@ -17,23 +17,36 @@ def listar_practicantes():
     ).order_by('apellido_paterno', 'apellido_materno', 'nombre')
 
 
-def obtener_periodo_practicante(id_usuario):
-    asignaciones = AsignacionHorario.objects.filter(
-        usuarios_id_usuario_id=id_usuario,
-        estado_asignacion=True
-    ).order_by('-fecha_inicio')
+# def obtener_periodo_practicante(id_usuario):
+#     asignaciones = AsignacionHorario.objects.filter(
+#         usuarios_id_usuario_id=id_usuario,
+#         estado_asignacion=True
+#     ).order_by('-fecha_inicio')
 
-    if not asignaciones.exists():
+#     if not asignaciones.exists():
+#         raise ValidationError('El practicante no tiene un periodo asignado.')
+
+#     if asignaciones.count() > 1:
+#         raise ValidationError(
+#             'El practicante tiene varias asignaciones activas. '
+#             'Se debe determinar cuál corresponde a su periodo de prácticas.'
+#         )
+
+#     return asignaciones.select_related('horario_id_horario').first()
+def obtener_periodo_practicante(id_usuario):
+    asignacion = (
+        AsignacionHorario.objects.filter(
+            usuarios_id_usuario_id=id_usuario, estado_asignacion=True
+        )
+        .select_related('horario_id_horario')
+        .order_by('-fecha_inicio')
+        .first()
+    )
+
+    if not asignacion:
         raise ValidationError('El practicante no tiene un periodo asignado.')
 
-    if asignaciones.count() > 1:
-        raise ValidationError(
-            'El practicante tiene varias asignaciones activas. '
-            'Se debe determinar cuál corresponde a su periodo de prácticas.'
-        )
-
-    return asignaciones.select_related('horario_id_horario').first()
-
+    return asignacion
 
 def calcular_horas_periodo(asistencias, inicio, fin):
     calculo = calcular_jornadas(asistencias)

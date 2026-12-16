@@ -36,6 +36,28 @@ class EsPracticante(TieneRol):
     roles_permitidos = ['Practicante']
 
 
+# class EsAdministradorOPropietario(BasePermission):
+
+#     def has_permission(self, request, view):
+
+#         usuario = request.user
+
+#         return bool(
+#             usuario
+#             and usuario.is_authenticated
+#             and usuario.is_active
+#         )
+
+#     def has_object_permission(self, request, view, obj):
+
+#         usuario = request.user
+
+#         return (
+#             usuario.id_rol.nombre == 'Administrador'
+#             or usuario.id_usuario == obj.id_usuario
+#         )
+
+
 class EsAdministradorOPropietario(BasePermission):
 
     def has_permission(self, request, view):
@@ -46,6 +68,7 @@ class EsAdministradorOPropietario(BasePermission):
             usuario
             and usuario.is_authenticated
             and usuario.is_active
+            and usuario.id_rol
         )
 
     def has_object_permission(self, request, view, obj):
