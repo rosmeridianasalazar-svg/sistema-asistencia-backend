@@ -26,13 +26,13 @@ from apps.asistencias.selectors.asistencia_selectors import (
     obtener_jornadas,
     calcular_horas_trabajadas,
     obtener_resumenes_horas,
-    procesar_cierre_jornadas,
 )
 from apps.asistencias.services.asistencia_services import (
     registrar_marcacion,
     crear_jornada_manual,
     actualizar_jornada_manual,
     eliminar_jornada_manual,
+    procesar_cierre_jornadas,
 )
 
 
