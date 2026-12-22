@@ -12,11 +12,12 @@ from apps.asistencias.selectors.asistencia_selectors import (
     obtener_huella_activa,
     obtener_asistencias_jornada,
 )
-#reglas de horario
-ANTICIPACION_ENTRADA_HORAS = 2 
-PLAZO_ENTRADA_HORAS = 2       
-TIEMPO_MINIMO_SALIDA_HORAS = 1  
-MARGEN_SALIDA_HORAS = 1         
+
+# Reglas de horario flexibles pero respetando el turno
+ANTICIPACION_ENTRADA_HORAS = 2    # Permite marcar entrada hasta 2 horas antes del turno
+MARGEN_SALIDA_ANTES_MINUTOS = 15  # Permite salir hasta 15 minutos antes de la hora de salida
+MARGEN_SALIDA_DESPUES_HORAS = 3   # Permite marcar salida hasta 3 horas después (horas extra)
+
 
 def _fecha_hora_local(fecha, hora):
     return timezone.make_aware(
@@ -53,35 +54,34 @@ def _validar_ventana_horario(horario, fecha, entrada_local, salida_local=None):
     salida_programada = _fecha_hora_local(fecha, horario.hora_salida)
 
     inicio_entrada = entrada_programada - timedelta(hours=ANTICIPACION_ENTRADA_HORAS)
-    limite_entrada = entrada_programada + timedelta(hours=PLAZO_ENTRADA_HORAS)
 
     if entrada_local < inicio_entrada:
         raise ValidationError(
             f'La entrada solo puede registrarse desde {ANTICIPACION_ENTRADA_HORAS} horas antes del inicio de jornada.'
         )
 
-    if entrada_local >= limite_entrada:
+    if entrada_local >= salida_programada:
         raise ValidationError(
-            f'La entrada no puede superar el plazo máximo de {PLAZO_ENTRADA_HORAS} horas después de la hora programada.'
+            'La entrada no puede registrarse después de haber finalizado el turno.'
         )
 
     if salida_local is not None:
-        if salida_local - entrada_local < timedelta(hours=TIEMPO_MINIMO_SALIDA_HORAS):
+        if salida_local <= entrada_local:
             raise ValidationError(
-                f'La salida debe registrarse mínimo {TIEMPO_MINIMO_SALIDA_HORAS} hora después de la entrada.'
+                'La salida debe ser posterior a la entrada.'
             )
 
-        inicio_salida = salida_programada - timedelta(hours=MARGEN_SALIDA_HORAS)
-        limite_salida = salida_programada + timedelta(hours=MARGEN_SALIDA_HORAS)
+        inicio_salida = salida_programada - timedelta(minutes=MARGEN_SALIDA_ANTES_MINUTOS)
+        limite_salida = salida_programada + timedelta(hours=MARGEN_SALIDA_DESPUES_HORAS)
 
         if salida_local < inicio_salida:
             raise ValidationError(
-                f'La salida solo se permite desde {MARGEN_SALIDA_HORAS} hora antes del fin de jornada.'
+                f'La salida solo se permite desde {MARGEN_SALIDA_ANTES_MINUTOS} minutos antes del fin de jornada.'
             )
 
         if salida_local > limite_salida:
             raise ValidationError(
-                f'La salida solo se permite hasta {MARGEN_SALIDA_HORAS} hora después del fin de jornada.'
+                f'La salida solo se permite hasta {MARGEN_SALIDA_DESPUES_HORAS} horas después del fin de jornada.'
             )
 
 
@@ -140,7 +140,7 @@ def registrar_marcacion(
 
         _bloquear_jornada(usuario.id_usuario, fecha)
 
-        #evita procesar dos veces una misma petición del ESP32.
+        # Evita procesar dos veces una misma petición del ESP32
         if Asistencias.objects.filter(
             huellas_id_huella=huella,
             fecha_hora_evento=fecha_hora_evento
@@ -155,7 +155,6 @@ def registrar_marcacion(
         salida_programada = _fecha_hora_local(fecha, horario.hora_salida)
 
         inicio_entrada = entrada_programada - timedelta(hours=ANTICIPACION_ENTRADA_HORAS)
-        limite_entrada = entrada_programada + timedelta(hours=PLAZO_ENTRADA_HORAS)
 
         asistencias = list(obtener_asistencias_jornada(usuario, fecha))
 
@@ -172,19 +171,19 @@ def registrar_marcacion(
                 'La jornada ya tiene una salida registrada.'
             )
 
-        # RIMERA MARCACIÓN: ENTRADA
+        # PRIMERA MARCACIÓN: ENTRADA
         if entrada is None:
             if evento < inicio_entrada:
                 raise ValidationError(
-                    'Aún no inicia el periodo permitido para marcar entrada (2h antes).'
+                    f'Aún no inicia tu horario. Puedes marcar entrada desde las {inicio_entrada.strftime("%H:%M")}.'
                 )
 
-            if evento >= limite_entrada:
+            if evento >= salida_programada:
                 if not _crear_falta(
                     usuario,
                     fecha,
                     huella=huella,
-                    hora_limite=limite_entrada
+                    hora_limite=salida_programada
                 ):
                     raise ValidationError(
                         'No se pudo generar la falta porque el trabajador '
@@ -193,7 +192,7 @@ def registrar_marcacion(
 
                 return {
                     'exito': False,
-                    'mensaje': 'Se superó el plazo de entrada. Se registró la falta.'
+                    'mensaje': 'Tu turno ya finalizó. Se registró la falta.'
                 }
 
             limite_puntualidad = entrada_programada + timedelta(
@@ -222,25 +221,18 @@ def registrar_marcacion(
                 'id_asistencia': asistencia.id_asistencia
             }
 
-        #SEGUNDA MARCACIÓN: SALIDA
-        entrada_local = timezone.localtime(entrada.fecha_hora_evento)
-        salida_minima = entrada_local + timedelta(hours=TIEMPO_MINIMO_SALIDA_HORAS)
-        inicio_salida = salida_programada - timedelta(hours=MARGEN_SALIDA_HORAS)
-        limite_salida = salida_programada + timedelta(hours=MARGEN_SALIDA_HORAS)
-
-        if evento < salida_minima:
-            raise ValidationError(
-                'La salida debe registrarse mínimo 1 hora después de la entrada.'
-            )
+        # SEGUNDA MARCACIÓN: SALIDA
+        inicio_salida = salida_programada - timedelta(minutes=MARGEN_SALIDA_ANTES_MINUTOS)
+        limite_salida = salida_programada + timedelta(hours=MARGEN_SALIDA_DESPUES_HORAS)
 
         if evento < inicio_salida:
             raise ValidationError(
-                'Aún no inicia el horario permitido para marcar salida (1h antes).'
+                f'Aún no es tu hora de salida ({horario.hora_salida.strftime("%H:%M")}).'
             )
 
         if evento > limite_salida:
             raise ValidationError(
-                'Se superó el límite máximo para marcar salida (1h después).'
+                f'Se superó el límite máximo para marcar salida ({MARGEN_SALIDA_DESPUES_HORAS}h después).'
             )
 
         asistencia = Asistencias.objects.create(
@@ -270,7 +262,7 @@ def _validar_datos_jornada(usuario, fecha_entrada, estado_entrada, fecha_salida=
     fecha = entrada.date()
     horario = _obtener_horario(usuario, fecha)
 
-    #Si es FALTA, solo validamos que el trabajador tenga horario asignado ese día
+    # Si es FALTA, solo validamos que el trabajador tenga horario asignado ese día
     if estado_entrada == 'FALTA':
         return fecha
 
@@ -348,6 +340,7 @@ def crear_jornada_manual(
 
         return entrada, salida
 
+
 def _obtener_eventos_jornada(usuario, fecha):
     eventos = list(obtener_asistencias_jornada(usuario, fecha))
 
@@ -364,6 +357,7 @@ def _obtener_eventos_jornada(usuario, fecha):
         entradas[0] if entradas else None,
         salidas[0] if salidas else None,
     )
+
 
 def actualizar_jornada_manual(
     usuario,
@@ -444,7 +438,6 @@ def actualizar_jornada_manual(
         return entrada, salida
 
 
-
 def eliminar_jornada_manual(usuario, fecha):
     with transaction.atomic():
         _bloquear_jornada(usuario.id_usuario, fecha)
@@ -490,14 +483,14 @@ def procesar_cierre_jornadas(ahora=None):
                 entrada_programada = _fecha_hora_local(fecha, horario.hora_entrada)
                 salida_programada = _fecha_hora_local(fecha, horario.hora_salida)
 
-                limite_entrada = entrada_programada + timedelta(hours=PLAZO_ENTRADA_HORAS)
-                limite_salida = salida_programada + timedelta(hours=MARGEN_SALIDA_HORAS)
+                limite_entrada = salida_programada
+                limite_salida = salida_programada + timedelta(hours=MARGEN_SALIDA_DESPUES_HORAS)
 
                 asistencias = list(obtener_asistencias_jornada(usuario, fecha))
                 entrada = next((a for a in asistencias if a.tipo_evento == 'ENTRADA'), None)
                 salida = next((a for a in asistencias if a.tipo_evento == 'SALIDA'), None)
 
-                # 1. Generar falta si venció el plazo de entrada y no marcó
+                # 1. Generar falta si terminó el turno y nunca marcó entrada
                 if entrada is None and ahora >= limite_entrada:
                     if _crear_falta(usuario, fecha, hora_limite=limite_entrada):
                         faltas_creadas += 1
@@ -510,8 +503,7 @@ def procesar_cierre_jornadas(ahora=None):
                     and ahora >= limite_salida
                 ):
                     entrada_local = timezone.localtime(entrada.fecha_hora_evento)
-                    salida_minima = entrada_local + timedelta(hours=TIEMPO_MINIMO_SALIDA_HORAS)
-                    momento_salida = max(salida_programada, salida_minima)
+                    momento_salida = max(salida_programada, entrada_local)
 
                     Asistencias.objects.create(
                         fecha_hora_evento=momento_salida,
