@@ -14,11 +14,7 @@ from apps.horarios.models import AsignacionHorario
 
 DIAS_ANALISIS = 30
 
-
-# =====================================================
-# 1. PERIODO DE ANALISIS
-# =====================================================
-
+#PERIODO DE ANALISIS
 def obtener_periodo(fecha_fin=None):
 
     fecha_fin = fecha_fin or timezone.localdate()
@@ -29,10 +25,7 @@ def obtener_periodo(fecha_fin=None):
 
     return fecha_inicio, fecha_fin
 
-
-# =====================================================
-# 2. JORNADAS PROGRAMADAS
-# =====================================================
+#JORNADAS PROGRAMADAS
 
 def obtener_jornadas_programadas(fecha_inicio, fecha_fin):
 
@@ -99,12 +92,8 @@ def obtener_jornadas_programadas(fecha_inicio, fecha_fin):
     return jornadas
 
 
-# =====================================================
-# 3. CONSULTAR ASISTENCIAS
-# =====================================================
-
+#CONSULTAR ASISTENCIAS
 def obtener_asistencias(fecha_inicio, fecha_fin):
-
     inicio = timezone.make_aware(
         datetime.combine(
             fecha_inicio,
@@ -134,10 +123,7 @@ def obtener_asistencias(fecha_inicio, fecha_fin):
     )
 
 
-# =====================================================
-# 4. CALCULAR MINUTOS DE TARDANZA
-# =====================================================
-
+#CALCULAR MINUTOS DE TARDANZA
 def calcular_minutos_tardanza(asistencia, jornada):
 
     fecha = jornada['fecha']
@@ -165,11 +151,7 @@ def calcular_minutos_tardanza(asistencia, jornada):
 
     return minutos
 
-
-# =====================================================
-# 5. CONSOLIDAR EVENTOS POR JORNADA
-# =====================================================
-
+#CONSOLIDAR EVENTOS POR JORNADA
 def consolidar_asistencias(jornadas, asistencias):
 
     eventos = {}
@@ -226,7 +208,6 @@ def consolidar_asistencias(jornadas, asistencias):
 
             datos['faltas_justificadas'] += 1
             continue
-
         # Si no existe entrada válida, verificar la falta.
         entradas_validas = [
             registro
@@ -304,10 +285,7 @@ def consolidar_asistencias(jornadas, asistencias):
     return resultados
 
 
-# =====================================================
-# 6. GENERAR INDICADORES Y DATAFRAME
-# =====================================================
-
+# GENERAR INDICADORES Y DATAFRAME
 def generar_dataframe_asistencias(fecha_fin=None):
 
     fecha_inicio, fecha_fin = obtener_periodo(fecha_fin)
@@ -351,12 +329,15 @@ def generar_dataframe_asistencias(fecha_fin=None):
         asistencia = datos['dias_asistidos']
         tardanzas = datos['tardanzas']
         faltas = datos['faltas_injustificadas']
+        usuario_obj = usuarios[usuario_id]
 
         filas.append({
 
             'id_usuario': usuario_id,
 
-            'nombre': usuarios[usuario_id].get_full_name(),
+            'nombre': usuario_obj.get_full_name(),
+
+            'telefono': getattr(usuario_obj, 'telefono', None) or getattr(usuario_obj, 'celular', None),
 
             **datos,
 
@@ -379,6 +360,7 @@ def generar_dataframe_asistencias(fecha_fin=None):
     columnas = [
         'id_usuario',
         'nombre',
+        'telefono',
         'dias_programados',
         'dias_asistidos',
         'dias_puntuales',

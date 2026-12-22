@@ -82,7 +82,8 @@ def calcular_jornadas(asistencias):
 
     # <-- 3. CAMBIA EL CÁLCULO DE TOTAL_HORAS ANTES DEL RETURN
     suma_horas = sum(Decimal(str(j['horas'] or 0)) for j in jornadas)
-    total_horas_redondeado = float(suma_horas.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP))
+    # total_horas_redondeado = float(suma_horas.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP))
+    total_horas_redondeado = int(Decimal(str(suma_horas)).quantize(Decimal('1'), rounding=ROUND_HALF_UP))
 
     return {
         'jornadas': jornadas,

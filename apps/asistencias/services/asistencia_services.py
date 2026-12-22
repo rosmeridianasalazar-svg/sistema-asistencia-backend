@@ -12,13 +12,11 @@ from apps.asistencias.selectors.asistencia_selectors import (
     obtener_huella_activa,
     obtener_asistencias_jornada,
 )
-
-# REGLAS DE HORARIO
-ANTICIPACION_ENTRADA_HORAS = 2   # Hasta 2 horas antes de la entrada
-PLAZO_ENTRADA_HORAS = 2          # Hasta 2 horas después de la entrada (luego es FALTA)
-TIEMPO_MINIMO_SALIDA_HORAS = 1   # Mínimo 1 hora entre entrada y salida
-MARGEN_SALIDA_HORAS = 1          # Salida permitida 1 hora antes o 1 hora después
-
+#reglas de horario
+ANTICIPACION_ENTRADA_HORAS = 2 
+PLAZO_ENTRADA_HORAS = 2       
+TIEMPO_MINIMO_SALIDA_HORAS = 1  
+MARGEN_SALIDA_HORAS = 1         
 
 def _fecha_hora_local(fecha, hora):
     return timezone.make_aware(
@@ -142,7 +140,7 @@ def registrar_marcacion(
 
         _bloquear_jornada(usuario.id_usuario, fecha)
 
-        # Evita procesar dos veces una misma petición del ESP32.
+        #evita procesar dos veces una misma petición del ESP32.
         if Asistencias.objects.filter(
             huellas_id_huella=huella,
             fecha_hora_evento=fecha_hora_evento
@@ -174,7 +172,7 @@ def registrar_marcacion(
                 'La jornada ya tiene una salida registrada.'
             )
 
-        # PRIMERA MARCACIÓN: ENTRADA
+        # RIMERA MARCACIÓN: ENTRADA
         if entrada is None:
             if evento < inicio_entrada:
                 raise ValidationError(
@@ -224,7 +222,7 @@ def registrar_marcacion(
                 'id_asistencia': asistencia.id_asistencia
             }
 
-        # SEGUNDA MARCACIÓN: SALIDA
+        #SEGUNDA MARCACIÓN: SALIDA
         entrada_local = timezone.localtime(entrada.fecha_hora_evento)
         salida_minima = entrada_local + timedelta(hours=TIEMPO_MINIMO_SALIDA_HORAS)
         inicio_salida = salida_programada - timedelta(hours=MARGEN_SALIDA_HORAS)
@@ -262,13 +260,25 @@ def registrar_marcacion(
         }
 
 
-def _validar_datos_jornada(usuario, fecha_entrada, fecha_salida):
-    if not timezone.is_aware(fecha_entrada) or not timezone.is_aware(fecha_salida):
+def _validar_datos_jornada(usuario, fecha_entrada, estado_entrada, fecha_salida=None):
+    if not timezone.is_aware(fecha_entrada):
+        raise ValidationError(
+            'La fecha de entrada debe incluir información de zona horaria.'
+        )
+
+    entrada = timezone.localtime(fecha_entrada)
+    fecha = entrada.date()
+    horario = _obtener_horario(usuario, fecha)
+
+    #Si es FALTA, solo validamos que el trabajador tenga horario asignado ese día
+    if estado_entrada == 'FALTA':
+        return fecha
+
+    if fecha_salida is None or not timezone.is_aware(fecha_salida):
         raise ValidationError(
             'Las fechas deben incluir información de zona horaria.'
         )
 
-    entrada = timezone.localtime(fecha_entrada)
     salida = timezone.localtime(fecha_salida)
 
     if entrada.date() != salida.date():
@@ -281,37 +291,17 @@ def _validar_datos_jornada(usuario, fecha_entrada, fecha_salida):
             'La salida debe ser posterior a la entrada.'
         )
 
-    fecha = entrada.date()
-    horario = _obtener_horario(usuario, fecha)
     _validar_ventana_horario(horario, fecha, entrada, salida)
 
     return fecha
-
-
-def _obtener_eventos_jornada(usuario, fecha):
-    eventos = list(obtener_asistencias_jornada(usuario, fecha))
-
-    entradas = [evento for evento in eventos if evento.tipo_evento == 'ENTRADA']
-    salidas = [evento for evento in eventos if evento.tipo_evento == 'SALIDA']
-
-    if len(entradas) > 1 or len(salidas) > 1:
-        raise ValidationError(
-            'La jornada contiene registros duplicados. '
-            'Debe revisarse antes de modificarla.'
-        )
-
-    return (
-        entradas[0] if entradas else None,
-        salidas[0] if salidas else None,
-    )
 
 
 def crear_jornada_manual(
     usuario,
     fecha_hora_entrada,
     estado_entrada,
-    fecha_hora_salida,
-    estado_salida,
+    fecha_hora_salida=None,
+    estado_salida=None,
 ):
     if not usuario.estado:
         raise ValidationError('El trabajador se encuentra inactivo.')
@@ -319,6 +309,7 @@ def crear_jornada_manual(
     fecha = _validar_datos_jornada(
         usuario,
         fecha_hora_entrada,
+        estado_entrada,
         fecha_hora_salida,
     )
 
@@ -345,28 +336,47 @@ def crear_jornada_manual(
             huellas_id_huella=huella,
         )
 
-        salida = Asistencias.objects.create(
-            fecha_hora_evento=fecha_hora_salida,
-            tipo_evento='SALIDA',
-            confianza=1,
-            estado_asistencia=estado_salida,
-            huellas_id_huella=huella,
-        )
+        salida = None
+        if estado_entrada != 'FALTA' and fecha_hora_salida:
+            salida = Asistencias.objects.create(
+                fecha_hora_evento=fecha_hora_salida,
+                tipo_evento='SALIDA',
+                confianza=1,
+                estado_asistencia=estado_salida,
+                huellas_id_huella=huella,
+            )
 
         return entrada, salida
 
+def _obtener_eventos_jornada(usuario, fecha):
+    eventos = list(obtener_asistencias_jornada(usuario, fecha))
+
+    entradas = [evento for evento in eventos if evento.tipo_evento == 'ENTRADA']
+    salidas = [evento for evento in eventos if evento.tipo_evento == 'SALIDA']
+
+    if len(entradas) > 1 or len(salidas) > 1:
+        raise ValidationError(
+            'La jornada contiene registros duplicados. '
+            'Debe revisarse antes de modificarla.'
+        )
+
+    return (
+        entradas[0] if entradas else None,
+        salidas[0] if salidas else None,
+    )
 
 def actualizar_jornada_manual(
     usuario,
     fecha,
     fecha_hora_entrada,
     estado_entrada,
-    fecha_hora_salida,
-    estado_salida,
+    fecha_hora_salida=None,
+    estado_salida=None,
 ):
     nueva_fecha = _validar_datos_jornada(
         usuario,
         fecha_hora_entrada,
+        estado_entrada,
         fecha_hora_salida,
     )
 
@@ -409,23 +419,30 @@ def actualizar_jornada_manual(
                 'estado_asistencia',
             ])
 
-        if salida is None:
-            salida = Asistencias.objects.create(
-                fecha_hora_evento=fecha_hora_salida,
-                tipo_evento='SALIDA',
-                confianza=1,
-                estado_asistencia=estado_salida,
-                huellas_id_huella=huella,
-            )
+        # Si el nuevo estado es FALTA, eliminamos cualquier salida previa si existiera
+        if estado_entrada == 'FALTA':
+            if salida is not None:
+                salida.delete()
+                salida = None
         else:
-            salida.fecha_hora_evento = fecha_hora_salida
-            salida.estado_asistencia = estado_salida
-            salida.save(update_fields=[
-                'fecha_hora_evento',
-                'estado_asistencia',
-            ])
+            if salida is None:
+                salida = Asistencias.objects.create(
+                    fecha_hora_evento=fecha_hora_salida,
+                    tipo_evento='SALIDA',
+                    confianza=1,
+                    estado_asistencia=estado_salida,
+                    huellas_id_huella=huella,
+                )
+            else:
+                salida.fecha_hora_evento = fecha_hora_salida
+                salida.estado_asistencia = estado_salida
+                salida.save(update_fields=[
+                    'fecha_hora_evento',
+                    'estado_asistencia',
+                ])
 
         return entrada, salida
+
 
 
 def eliminar_jornada_manual(usuario, fecha):

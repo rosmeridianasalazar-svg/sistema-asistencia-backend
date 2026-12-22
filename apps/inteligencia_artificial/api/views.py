@@ -29,9 +29,6 @@ from apps.autenticacion.permissions import (
 
 
 def obtener_datos_trabajador(id_usuario, dataframe=None):
-    """
-    Obtiene los indicadores y la clasificación de un trabajador.
-    """
 
     if dataframe is None:
         dataframe = generar_dataframe_asistencias()
@@ -70,6 +67,10 @@ def obtener_datos_trabajador(id_usuario, dataframe=None):
 
     else:
         datos = registro.iloc[0].to_dict()
+    datos["telefono"] = (
+        getattr(usuario, "telefono", None)
+        or getattr(usuario, "celular", None)
+    )
 
     resultado_clasificacion = clasificar_trabajador(datos)
 
@@ -127,6 +128,8 @@ def obtener_datos_trabajador(id_usuario, dataframe=None):
             False,
         ),
         "cluster": resultado_clasificacion.get("cluster"),
+         "es_critico": resultado_clasificacion.get("es_critico", False),
+        "url_whatsapp": resultado_clasificacion.get("url_whatsapp"),
     }
 
 

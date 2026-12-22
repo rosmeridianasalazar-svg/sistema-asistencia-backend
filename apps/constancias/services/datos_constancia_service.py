@@ -135,6 +135,15 @@ def obtener_datos_practicante(id_usuario):
 
     calculo = calcular_horas_periodo(list(asistencias), inicio, fin)
 
+    # if calculo['total_horas'] <= 0:
+    #     raise ValidationError(
+    #         'El practicante no cuenta con horas acumuladas para emitir una constancia.'
+    #     )
+    if round(calculo['total_horas']) <= 0:
+        raise ValidationError(
+        'El practicante no cuenta con horas acumuladas para emitir una constancia.'
+    )
+
     eventos_periodo = asistencias.filter(
         fecha_hora_evento__gte=inicio,
         fecha_hora_evento__lt=fin

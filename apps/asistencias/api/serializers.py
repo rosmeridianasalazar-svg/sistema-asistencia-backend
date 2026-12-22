@@ -100,23 +100,86 @@ class AsistenciaSerializer(serializers.ModelSerializer):
         }
 
 
+# class JornadaBaseSerializer(serializers.Serializer):
+#     fecha_hora_entrada = serializers.DateTimeField()
+#     estado_entrada = serializers.ChoiceField(
+#         choices=['REGISTRADA', 'PUNTUAL', 'TARDANZA', 'JUSTIFICADO']
+#     )
+#     fecha_hora_salida = serializers.DateTimeField()
+#     estado_salida = serializers.ChoiceField(
+#         choices=['REGISTRADA', 'JUSTIFICADO']
+#     )
+
+#     def validate(self, attrs):
+#         entrada = attrs['fecha_hora_entrada']
+#         salida = attrs['fecha_hora_salida']
+
+#         if not timezone.is_aware(entrada) or not timezone.is_aware(salida):
+#             raise serializers.ValidationError(
+#                 'Las fechas deben incluir zona horaria.'
+#             )
+
+#         entrada_local = timezone.localtime(entrada)
+#         salida_local = timezone.localtime(salida)
+
+#         if entrada_local.date() != salida_local.date():
+#             raise serializers.ValidationError(
+#                 'La entrada y la salida deben pertenecer al mismo día.'
+#             )
+
+#         if salida <= entrada:
+#             raise serializers.ValidationError({
+#                 'fecha_hora_salida': 'La salida debe ser posterior a la entrada.'
+#             })
+
+#         if salida - entrada < timedelta(hours=1):
+#             raise serializers.ValidationError({
+#                 'fecha_hora_salida': (
+#                     'La jornada debe tener una duración mínima de una hora.'
+#                 )
+#             })
+
+
+#         return attrs
+
+
 class JornadaBaseSerializer(serializers.Serializer):
     fecha_hora_entrada = serializers.DateTimeField()
     estado_entrada = serializers.ChoiceField(
-        choices=['REGISTRADA', 'PUNTUAL', 'TARDANZA', 'JUSTIFICADO']
+        choices=['REGISTRADA', 'PUNTUAL', 'TARDANZA', 'JUSTIFICADO', 'FALTA']
     )
-    fecha_hora_salida = serializers.DateTimeField()
+    fecha_hora_salida = serializers.DateTimeField(required=False, allow_null=True)
     estado_salida = serializers.ChoiceField(
-        choices=['REGISTRADA', 'JUSTIFICADO']
+        choices=['REGISTRADA', 'JUSTIFICADO'],
+        required=False,
+        allow_null=True,
     )
 
     def validate(self, attrs):
         entrada = attrs['fecha_hora_entrada']
-        salida = attrs['fecha_hora_salida']
+        estado_entrada = attrs['estado_entrada']
+        salida = attrs.get('fecha_hora_salida')
 
-        if not timezone.is_aware(entrada) or not timezone.is_aware(salida):
+        if not timezone.is_aware(entrada):
             raise serializers.ValidationError(
-                'Las fechas deben incluir zona horaria.'
+                'La fecha de entrada debe incluir zona horaria.'
+            )
+
+        # Si es FALTA, no exigimos salida
+        if estado_entrada == 'FALTA':
+            attrs['fecha_hora_salida'] = None
+            attrs['estado_salida'] = None
+            return attrs
+
+        # Para el resto de estados, la salida sigue siendo obligatoria
+        if not salida or not attrs.get('estado_salida'):
+            raise serializers.ValidationError(
+                'La fecha y estado de salida son obligatorios para jornadas asistidas o justificadas.'
+            )
+
+        if not timezone.is_aware(salida):
+            raise serializers.ValidationError(
+                'La fecha de salida debe incluir zona horaria.'
             )
 
         entrada_local = timezone.localtime(entrada)
@@ -138,7 +201,6 @@ class JornadaBaseSerializer(serializers.Serializer):
                     'La jornada debe tener una duración mínima de una hora.'
                 )
             })
-
 
         return attrs
 
