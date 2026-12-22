@@ -16,7 +16,7 @@ from apps.asistencias.selectors.asistencia_selectors import (
 # Reglas de horario flexibles pero respetando el turno
 ANTICIPACION_ENTRADA_HORAS = 2    # Permite marcar entrada hasta 2 horas antes del turno
 MARGEN_SALIDA_ANTES_MINUTOS = 15  # Permite salir hasta 15 minutos antes de la hora de salida
-MARGEN_SALIDA_DESPUES_HORAS = 3   # Permite marcar salida hasta 3 horas después (horas extra)
+MARGEN_SALIDA_DESPUES_HORAS = 2   # Permite marcar salida hasta 2 horas después del fin de jornada
 
 
 def _fecha_hora_local(fecha, hora):
@@ -109,20 +109,13 @@ def registrar_marcacion(
 ):
     """
     Registra la primera marcación como entrada y la segunda como salida.
-
-    La hora oficial de validación y almacenamiento es la del servidor
-    (Django/Render), convertida a la zona horaria configurada en Django.
-    El timestamp recibido del ESP32 se conserva para detectar reintentos
-    idénticos, pero no se utiliza para decidir si el turno ya comenzó.
+    Usa la hora oficial del servidor para evitar desfases de zona horaria del ESP32.
     """
-
     if not timezone.is_aware(fecha_hora_evento):
         raise ValidationError(
             'La fecha y hora enviada por el dispositivo debe incluir zona horaria.'
         )
 
-    # Usar la hora del servidor evita que un reloj desincronizado del ESP32
-    # provoque el mensaje incorrecto "Aún no inicia tu horario".
     ahora = timezone.now()
     evento = timezone.localtime(ahora)
     fecha = evento.date()
@@ -152,43 +145,27 @@ def registrar_marcacion(
 
         _bloquear_jornada(usuario.id_usuario, fecha)
 
-        # Evitar procesar dos veces una petición idéntica del ESP32.
+        # Evita registros duplicados si el sensor envía la petición dos veces en menos de 1 minuto
+        hace_un_minuto = ahora - timedelta(minutes=1)
         if Asistencias.objects.filter(
             huellas_id_huella=huella,
-            fecha_hora_evento=fecha_hora_evento
+            fecha_hora_evento__gte=hace_un_minuto
         ).exists():
             raise ValidationError(
-                'Esta marcación ya fue recibida anteriormente.'
+                'Esta marcación ya fue recibida recientemente.'
             )
 
         horario = _obtener_horario(usuario, fecha)
 
-        entrada_programada = _fecha_hora_local(
-            fecha,
-            horario.hora_entrada
-        )
-        salida_programada = _fecha_hora_local(
-            fecha,
-            horario.hora_salida
-        )
+        entrada_programada = _fecha_hora_local(fecha, horario.hora_entrada)
+        salida_programada = _fecha_hora_local(fecha, horario.hora_salida)
 
-        inicio_entrada = (
-            entrada_programada -
-            timedelta(hours=ANTICIPACION_ENTRADA_HORAS)
-        )
+        inicio_entrada = entrada_programada - timedelta(hours=ANTICIPACION_ENTRADA_HORAS)
 
-        asistencias = list(
-            obtener_asistencias_jornada(usuario, fecha)
-        )
+        asistencias = list(obtener_asistencias_jornada(usuario, fecha))
 
-        entrada = next(
-            (a for a in asistencias if a.tipo_evento == 'ENTRADA'),
-            None
-        )
-        salida = next(
-            (a for a in asistencias if a.tipo_evento == 'SALIDA'),
-            None
-        )
+        entrada = next((a for a in asistencias if a.tipo_evento == 'ENTRADA'), None)
+        salida = next((a for a in asistencias if a.tipo_evento == 'SALIDA'), None)
 
         if entrada and entrada.estado_asistencia == 'FALTA':
             raise ValidationError(
@@ -202,11 +179,9 @@ def registrar_marcacion(
 
         # PRIMERA MARCACIÓN: ENTRADA
         if entrada is None:
-
             if evento < inicio_entrada:
                 raise ValidationError(
-                    f'Aún no inicia tu horario. Puedes marcar entrada '
-                    f'desde las {inicio_entrada.strftime("%H:%M")}.'
+                    f'Aún no inicia tu horario. Puedes marcar entrada desde las {inicio_entrada.strftime("%H:%M")}.'
                 )
 
             if evento >= salida_programada:
@@ -226,9 +201,8 @@ def registrar_marcacion(
                     'mensaje': 'Tu turno ya finalizó. Se registró la falta.'
                 }
 
-            limite_puntualidad = (
-                entrada_programada +
-                timedelta(minutes=horario.tolerancia_min)
+            limite_puntualidad = entrada_programada + timedelta(
+                minutes=horario.tolerancia_min
             )
 
             estado = (
@@ -254,25 +228,17 @@ def registrar_marcacion(
             }
 
         # SEGUNDA MARCACIÓN: SALIDA
-        inicio_salida = (
-            salida_programada -
-            timedelta(minutes=MARGEN_SALIDA_ANTES_MINUTOS)
-        )
-        limite_salida = (
-            salida_programada +
-            timedelta(hours=MARGEN_SALIDA_DESPUES_HORAS)
-        )
+        inicio_salida = salida_programada - timedelta(minutes=MARGEN_SALIDA_ANTES_MINUTOS)
+        limite_salida = salida_programada + timedelta(hours=MARGEN_SALIDA_DESPUES_HORAS)
 
         if evento < inicio_salida:
             raise ValidationError(
-                f'Aún no es tu hora de salida '
-                f'({horario.hora_salida.strftime("%H:%M")}).'
+                f'Aún no es tu hora de salida ({horario.hora_salida.strftime("%H:%M")}).'
             )
 
         if evento > limite_salida:
             raise ValidationError(
-                f'Se superó el límite máximo para marcar salida '
-                f'({MARGEN_SALIDA_DESPUES_HORAS}h después).'
+                f'Se superó el límite máximo para marcar salida ({MARGEN_SALIDA_DESPUES_HORAS}h después).'
             )
 
         asistencia = Asistencias.objects.create(
@@ -290,7 +256,6 @@ def registrar_marcacion(
             'estado_asistencia': 'REGISTRADA',
             'id_asistencia': asistencia.id_asistencia
         }
-
 
 
 def _validar_datos_jornada(usuario, fecha_entrada, estado_entrada, fecha_salida=None):
